@@ -1626,7 +1626,7 @@
     { section: 'Sección 5 · Más Profundas y del Corazón', text: '¿Qué canción te gustaría dedicar o que te dedicaran alguna vez?' },
     { section: 'Sección 5 · Más Profundas y del Corazón', text: '¿Qué es lo primero en lo que te fijas de alguien que te gusta?' },
     { section: 'Sección 5 · Más Profundas y del Corazón', text: '¿Qué te hace sentir que estás en el lugar correcto con la persona correcta?' },
-    { section: 'Sección 5 · Más Profundas y del Corazón', text: 'Por último: si pudieras hacerme una pregunta a mí (o decirme lo que te nazca ahorita), ¿qué me preguntarías o dirías? ✨' },
+    { section: 'Sección 5 - Más Profundas y del Corazón', text: 'Por último: si pudieras hacerme una pregunta a mí (o decirme lo que te nazca ahorita), ¿qué me preguntarías o dirías?' },
   ];
 
   const STORAGE_KEY = 'ale_100_preguntas_v1';
@@ -1712,11 +1712,11 @@
       quizProgressBar.style.width = `${pct}%`;
 
       if (answered > 0) {
-        floatingPillText.textContent = `Para ti, Ale · ${answered}/${total}`;
-        btnStartQuiz.textContent = `¡Continuar (${answered}/${total})! →`;
+        floatingPillText.textContent = `Para ti, Ale (${answered}/${total})`;
+        btnStartQuiz.textContent = `Continuar (${answered}/${total})`;
       } else {
-        floatingPillText.textContent = 'Para ti, Ale · ¡Adelante!';
-        btnStartQuiz.textContent = '¡Adelante! →';
+        floatingPillText.textContent = 'Para ti, Ale - Adelante';
+        btnStartQuiz.textContent = 'Adelante';
       }
     }
 
@@ -1731,8 +1731,8 @@
       answerInput.value = quizState.answers[idx] || '';
 
       btnPrev.disabled = idx === 0;
-      btnNext.textContent = idx === QUESTIONS.length - 1 ? 'Ver índice ✓' : 'Siguiente →';
-      saveIndicator.textContent = answerInput.value.trim() ? '✓ Guardado en este dispositivo' : 'Se guarda automáticamente';
+      btnNext.textContent = idx === QUESTIONS.length - 1 ? 'Ver índice' : 'Siguiente';
+      saveIndicator.textContent = answerInput.value.trim() ? 'Guardado' : 'Se guarda automáticamente';
       updateProgressUI();
     }
 
@@ -1781,7 +1781,7 @@
         if (isAnswered) {
           const chk = document.createElement('span');
           chk.className = 'index-check';
-          chk.textContent = '✓';
+          chk.textContent = 'Listo';
           btn.appendChild(chk);
         }
 
@@ -1800,8 +1800,8 @@
         const empty = document.createElement('div');
         empty.className = 'index-empty';
         empty.textContent = quizState.filter === 'pending'
-          ? '¡Increíble, ya respondiste las 100 preguntas! ✨'
-          : 'Todavía no has respondido ninguna pregunta. ¡Empieza cuando quieras!';
+          ? 'Ya respondiste las 100 preguntas.'
+          : 'Todavía no has respondido ninguna pregunta. Empieza cuando quieras.';
         indexList.appendChild(empty);
       }
     }
@@ -1822,7 +1822,42 @@
       renderQuestion();
     }
 
+    // Envía una o varias respuestas a la pestaña "Respuestas Ale" en el mismo Google Sheets
+    const lastSyncedAnswers = {};
+    let cloudSyncTimer = null;
+
+    function syncSingleAnswerToSheet(idx) {
+      const ans = (quizState.answers[idx] || '').trim();
+      if (!ans || lastSyncedAnswers[idx] === ans) return;
+      lastSyncedAnswers[idx] = ans;
+
+      const payload = {
+        tipo: 'cuestionario_ale',
+        fecha: new Date().toISOString(),
+        nombre: 'Ale',
+        total_respondidas: countAnswered(),
+        respuestas: [
+          {
+            numero: idx + 1,
+            seccion: QUESTIONS[idx].section,
+            pregunta: QUESTIONS[idx].text,
+            respuesta: ans,
+          },
+        ],
+      };
+
+      fetch(SHEETS_WEBHOOK_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+      }).catch(() => {
+        delete lastSyncedAnswers[idx];
+      });
+    }
+
     function closeQuiz() {
+      syncSingleAnswerToSheet(quizState.currentIndex);
       quizOverlay.classList.remove('open');
       floatingPill.classList.add('visible');
       updateProgressUI();
@@ -1855,22 +1890,29 @@
       if (e.target === quizOverlay) closeQuiz();
     });
 
-    // Auto-guardado instantáneo al escribir
+    // Auto-guardado instantáneo en dispositivo + sincronización automática a Google Sheets
     let saveTimer = null;
     answerInput.addEventListener('input', () => {
-      quizState.answers[quizState.currentIndex] = answerInput.value;
+      const idx = quizState.currentIndex;
+      quizState.answers[idx] = answerInput.value;
       persistLocal();
       updateProgressUI();
-      saveIndicator.textContent = 'Guardando…';
+      saveIndicator.textContent = 'Guardando...';
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => {
         saveIndicator.textContent = answerInput.value.trim()
-          ? '✓ Guardado en este dispositivo'
+          ? 'Guardado'
           : 'Se guarda automáticamente';
       }, 320);
+
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => {
+        syncSingleAnswerToSheet(idx);
+      }, 1400);
     });
 
     btnPrev.addEventListener('click', () => {
+      syncSingleAnswerToSheet(quizState.currentIndex);
       if (quizState.currentIndex > 0) {
         quizState.currentIndex--;
         persistLocal();
@@ -1879,6 +1921,7 @@
     });
 
     btnNext.addEventListener('click', () => {
+      syncSingleAnswerToSheet(quizState.currentIndex);
       if (quizState.currentIndex < QUESTIONS.length - 1) {
         quizState.currentIndex++;
         persistLocal();
@@ -1889,6 +1932,7 @@
     });
 
     btnNextUnanswered.addEventListener('click', () => {
+      syncSingleAnswerToSheet(quizState.currentIndex);
       for (let offset = 1; offset <= QUESTIONS.length; offset++) {
         const idx = (quizState.currentIndex + offset) % QUESTIONS.length;
         if (!(quizState.answers[idx] || '').trim()) {
@@ -1898,7 +1942,7 @@
           return;
         }
       }
-      showFooterStatus('¡Ya respondiste todas las 100 preguntas! ✨');
+      showFooterStatus('Ya respondiste todas las 100 preguntas.');
     });
 
     btnToggleIndex.addEventListener('click', () => {
@@ -1938,16 +1982,16 @@
       return list;
     }
 
-    // Guardar/enviar respuestas a Google Sheets (puedes enviar las que lleves en cualquier momento)
+    // Guardar/enviar todas las respuestas a Google Sheets (pestaña "Respuestas Ale")
     btnSaveCloud.addEventListener('click', async () => {
       const answeredList = collectAnsweredList();
       if (answeredList.length === 0) {
-        showFooterStatus('Escribe al menos una respuesta antes de guardar ✨');
+        showFooterStatus('Escribe al menos una respuesta antes de guardar.');
         return;
       }
 
       btnSaveCloud.disabled = true;
-      showFooterStatus('Guardando tus respuestas…');
+      showFooterStatus('Guardando tus respuestas...');
 
       const payload = {
         tipo: 'cuestionario_ale',
@@ -1964,7 +2008,10 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload),
         });
-        showFooterStatus(`¡Listo! Se guardaron ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'} ✨`);
+        answeredList.forEach((item) => {
+          lastSyncedAnswers[item.numero - 1] = item.respuesta;
+        });
+        showFooterStatus(`Listo, se guardaron ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'}.`);
       } catch (_) {
         showFooterStatus('Guardado en tu dispositivo. Intenta enviar de nuevo más tarde.');
       } finally {
@@ -1972,20 +2019,20 @@
       }
     });
 
-    // Copiar respuestas al portapapeles (útil si Ale quiere mandarlas por mensaje)
+    // Copiar respuestas al portapapeles
     btnCopyAnswers.addEventListener('click', async () => {
       const answeredList = collectAnsweredList();
       if (answeredList.length === 0) {
-        showFooterStatus('Aún no hay respuestas para copiar ✨');
+        showFooterStatus('Aún no hay respuestas para copiar.');
         return;
       }
 
-      const text = `✦ Respuestas de Ale (${answeredList.length}/100) ✦\n\n` +
-        answeredList.map((r) => `${r.numero}. ${r.pregunta}\n→ ${r.respuesta}`).join('\n\n');
+      const text = `Respuestas de Ale (${answeredList.length}/100)\n\n` +
+        answeredList.map((r) => `${r.numero}. ${r.pregunta}\n- ${r.respuesta}`).join('\n\n');
 
       try {
         await navigator.clipboard.writeText(text);
-        showFooterStatus(`¡Copiadas ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'} al portapapeles!`);
+        showFooterStatus(`Copiadas ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'} al portapapeles.`);
       } catch (_) {
         const tmp = document.createElement('textarea');
         tmp.value = text;
@@ -1995,7 +2042,7 @@
         tmp.select();
         try {
           document.execCommand('copy');
-          showFooterStatus(`¡Copiadas ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'}!`);
+          showFooterStatus(`Copiadas ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'}.`);
         } catch (__) {
           showFooterStatus('No se pudo copiar automáticamente.');
         }
