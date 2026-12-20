@@ -1630,47 +1630,30 @@
   ];
 
   const STORAGE_KEY = 'ale_100_preguntas_v1';
+  const PAGE_SIZE = 10;
+  const TOTAL_PAGES = Math.ceil(QUESTIONS.length / PAGE_SIZE);
 
   const introCard = document.getElementById('introCard');
   const btnStartQuiz = document.getElementById('btnStartQuiz');
   const btnOnlyFlowers = document.getElementById('btnOnlyFlowers');
   const floatingPill = document.getElementById('floatingPill');
-  const floatingPillText = document.getElementById('floatingPillText');
 
   const quizOverlay = document.getElementById('quizOverlay');
-  const quizModal = document.getElementById('quizModal');
-  const quizCategory = document.getElementById('quizCategory');
-  const quizProgressText = document.getElementById('quizProgressText');
-  const quizProgressBar = document.getElementById('quizProgressBar');
-  const btnToggleIndex = document.getElementById('btnToggleIndex');
+  const pageIndicator = document.getElementById('pageIndicator');
   const btnCloseQuiz = document.getElementById('btnCloseQuiz');
-
-  const questionView = document.getElementById('questionView');
-  const questionNumber = document.getElementById('questionNumber');
-  const saveIndicator = document.getElementById('saveIndicator');
-  const questionText = document.getElementById('questionText');
-  const answerInput = document.getElementById('answerInput');
+  const formList = document.getElementById('formList');
   const btnPrev = document.getElementById('btnPrev');
-  const btnNextUnanswered = document.getElementById('btnNextUnanswered');
   const btnNext = document.getElementById('btnNext');
 
-  const indexView = document.getElementById('indexView');
-  const indexList = document.getElementById('indexList');
-  const filterChips = document.querySelectorAll('.filter-chip');
-
-  const btnSaveCloud = document.getElementById('btnSaveCloud');
-  const btnCopyAnswers = document.getElementById('btnCopyAnswers');
-  const footerStatus = document.getElementById('footerStatus');
-
-  if (introCard && quizOverlay) {
+  if (introCard && quizOverlay && formList) {
     let quizState = {
-      currentIndex: 0,
+      currentPage: 0,
       answers: {},
-      indexMode: false,
-      filter: 'all',
     };
 
-    // Cargar progreso guardado localmente (para que Ale responda cuando quiera)
+    const lastSyncedAnswers = {};
+
+    // Cargar respuestas y página guardadas localmente
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -1679,8 +1662,10 @@
           if (parsed.answers && typeof parsed.answers === 'object') {
             quizState.answers = parsed.answers;
           }
-          if (Number.isInteger(parsed.currentIndex)) {
-            quizState.currentIndex = clamp(parsed.currentIndex, 0, QUESTIONS.length - 1);
+          if (Number.isInteger(parsed.currentPage)) {
+            quizState.currentPage = clamp(parsed.currentPage, 0, TOTAL_PAGES - 1);
+          } else if (Number.isInteger(parsed.currentIndex)) {
+            quizState.currentPage = clamp(Math.floor(parsed.currentIndex / PAGE_SIZE), 0, TOTAL_PAGES - 1);
           }
         }
       }
@@ -1689,161 +1674,43 @@
     function persistLocal() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          currentIndex: quizState.currentIndex,
+          currentPage: quizState.currentPage,
           answers: quizState.answers,
         }));
       } catch (_) {}
     }
 
-    function countAnswered() {
-      let n = 0;
-      for (let i = 0; i < QUESTIONS.length; i++) {
-        const val = quizState.answers[i];
-        if (typeof val === 'string' && val.trim().length > 0) n++;
-      }
-      return n;
+    function autoGrow(el) {
+      el.style.height = 'auto';
+      el.style.height = `${Math.max(32, el.scrollHeight)}px`;
     }
 
-    function updateProgressUI() {
-      const answered = countAnswered();
-      const total = QUESTIONS.length;
-      const pct = Math.round((answered / total) * 100);
-      quizProgressText.textContent = `${answered} de ${total} respondidas`;
-      quizProgressBar.style.width = `${pct}%`;
+    // Envía en lote todas las respuestas nuevas/modificadas de la página actual a Google Sheets ("Respuestas Ale")
+    function syncPageToSheet(pageIdx) {
+      const start = pageIdx * PAGE_SIZE;
+      const end = Math.min(QUESTIONS.length, start + PAGE_SIZE);
+      const changed = [];
 
-      if (answered > 0) {
-        floatingPillText.textContent = `Para ti, Ale (${answered}/${total})`;
-        btnStartQuiz.textContent = `Continuar (${answered}/${total})`;
-      } else {
-        floatingPillText.textContent = 'Para ti, Ale - Adelante';
-        btnStartQuiz.textContent = 'Adelante';
-      }
-    }
-
-    function renderQuestion() {
-      const idx = quizState.currentIndex;
-      const item = QUESTIONS[idx];
-      const numStr = String(idx + 1).padStart(2, '0');
-
-      quizCategory.textContent = item.section;
-      questionNumber.textContent = `Pregunta ${numStr} de ${QUESTIONS.length}`;
-      questionText.textContent = item.text;
-      answerInput.value = quizState.answers[idx] || '';
-
-      btnPrev.disabled = idx === 0;
-      btnNext.textContent = idx === QUESTIONS.length - 1 ? 'Ver índice' : 'Siguiente';
-      saveIndicator.textContent = answerInput.value.trim() ? 'Guardado' : 'Se guarda automáticamente';
-      updateProgressUI();
-    }
-
-    function renderIndexList() {
-      indexList.innerHTML = '';
-      let lastSection = '';
-      let shown = 0;
-
-      for (let i = 0; i < QUESTIONS.length; i++) {
-        const q = QUESTIONS[i];
+      for (let i = start; i < end; i++) {
         const ans = (quizState.answers[i] || '').trim();
-        const isAnswered = ans.length > 0;
-
-        if (quizState.filter === 'pending' && isAnswered) continue;
-        if (quizState.filter === 'answered' && !isAnswered) continue;
-
-        if (q.section !== lastSection) {
-          lastSection = q.section;
-          const secEl = document.createElement('div');
-          secEl.className = 'index-section-title';
-          secEl.textContent = q.section;
-          indexList.appendChild(secEl);
+        if (ans && lastSyncedAnswers[i] !== ans) {
+          lastSyncedAnswers[i] = ans;
+          changed.push({
+            numero: i + 1,
+            seccion: '',
+            pregunta: QUESTIONS[i].text,
+            respuesta: ans,
+          });
         }
-
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'index-item' +
-          (i === quizState.currentIndex ? ' current' : '') +
-          (isAnswered ? ' answered' : '');
-
-        const left = document.createElement('span');
-        left.className = 'index-item-left';
-
-        const numSpan = document.createElement('span');
-        numSpan.className = 'index-num';
-        numSpan.textContent = String(i + 1).padStart(2, '0');
-
-        const qSpan = document.createElement('span');
-        qSpan.className = 'index-q';
-        qSpan.textContent = q.text;
-
-        left.appendChild(numSpan);
-        left.appendChild(qSpan);
-        btn.appendChild(left);
-
-        if (isAnswered) {
-          const chk = document.createElement('span');
-          chk.className = 'index-check';
-          chk.textContent = 'Listo';
-          btn.appendChild(chk);
-        }
-
-        btn.addEventListener('click', () => {
-          quizState.currentIndex = i;
-          persistLocal();
-          setIndexMode(false);
-          renderQuestion();
-        });
-
-        indexList.appendChild(btn);
-        shown++;
       }
 
-      if (shown === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'index-empty';
-        empty.textContent = quizState.filter === 'pending'
-          ? 'Ya respondiste las 100 preguntas.'
-          : 'Todavía no has respondido ninguna pregunta. Empieza cuando quieras.';
-        indexList.appendChild(empty);
-      }
-    }
-
-    function setIndexMode(enabled) {
-      quizState.indexMode = enabled;
-      questionView.classList.toggle('hidden', enabled);
-      indexView.classList.toggle('hidden', !enabled);
-      btnToggleIndex.textContent = enabled ? 'Volver' : `Índice (${QUESTIONS.length})`;
-      if (enabled) renderIndexList();
-    }
-
-    function openQuiz() {
-      introCard.classList.remove('visible');
-      floatingPill.classList.remove('visible');
-      quizOverlay.classList.add('open');
-      setIndexMode(false);
-      renderQuestion();
-    }
-
-    // Envía una o varias respuestas a la pestaña "Respuestas Ale" en el mismo Google Sheets
-    const lastSyncedAnswers = {};
-    let cloudSyncTimer = null;
-
-    function syncSingleAnswerToSheet(idx) {
-      const ans = (quizState.answers[idx] || '').trim();
-      if (!ans || lastSyncedAnswers[idx] === ans) return;
-      lastSyncedAnswers[idx] = ans;
+      if (changed.length === 0) return;
 
       const payload = {
         tipo: 'cuestionario_ale',
         fecha: new Date().toISOString(),
         nombre: 'Ale',
-        total_respondidas: countAnswered(),
-        respuestas: [
-          {
-            numero: idx + 1,
-            seccion: QUESTIONS[idx].section,
-            pregunta: QUESTIONS[idx].text,
-            respuesta: ans,
-          },
-        ],
+        respuestas: changed,
       };
 
       fetch(SHEETS_WEBHOOK_URL, {
@@ -1852,25 +1719,86 @@
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload),
       }).catch(() => {
-        delete lastSyncedAnswers[idx];
+        changed.forEach((item) => {
+          delete lastSyncedAnswers[item.numero - 1];
+        });
       });
     }
 
-    function closeQuiz() {
-      syncSingleAnswerToSheet(quizState.currentIndex);
-      quizOverlay.classList.remove('open');
-      floatingPill.classList.add('visible');
-      updateProgressUI();
+    function renderPage() {
+      const page = quizState.currentPage;
+      const start = page * PAGE_SIZE;
+      const end = Math.min(QUESTIONS.length, start + PAGE_SIZE);
+
+      pageIndicator.textContent = `${page + 1} / ${TOTAL_PAGES}`;
+      btnPrev.disabled = page === 0;
+      btnNext.textContent = page === TOTAL_PAGES - 1 ? 'Listo' : 'Siguiente';
+
+      formList.innerHTML = '';
+
+      for (let i = start; i < end; i++) {
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'form-item';
+
+        const label = document.createElement('label');
+        label.className = 'form-label';
+        label.setAttribute('for', `q_${i}`);
+
+        const numSpan = document.createElement('span');
+        numSpan.className = 'form-num';
+        numSpan.textContent = `${i + 1}.`;
+
+        label.appendChild(numSpan);
+        label.appendChild(document.createTextNode(` ${QUESTIONS[i].text}`));
+
+        const input = document.createElement('textarea');
+        input.id = `q_${i}`;
+        input.className = 'form-input';
+        input.rows = 1;
+        input.maxLength = 1200;
+        input.placeholder = 'Tu respuesta';
+        input.value = quizState.answers[i] || '';
+
+        input.addEventListener('input', () => {
+          quizState.answers[i] = input.value;
+          persistLocal();
+          autoGrow(input);
+        });
+
+        input.addEventListener('blur', () => {
+          syncPageToSheet(page);
+        });
+
+        itemDiv.appendChild(label);
+        itemDiv.appendChild(input);
+        formList.appendChild(itemDiv);
+
+        autoGrow(input);
+      }
+
+      formList.scrollTop = 0;
     }
 
-    // Evita que los toques/scroll en los paneles muevan o hagan zoom en el lienzo 3D
+    function openQuiz() {
+      introCard.classList.remove('visible');
+      floatingPill.classList.remove('visible');
+      quizOverlay.classList.add('open');
+      renderPage();
+    }
+
+    function closeQuiz() {
+      syncPageToSheet(quizState.currentPage);
+      quizOverlay.classList.remove('open');
+      floatingPill.classList.add('visible');
+    }
+
+    // Evita que los toques o scroll en el formulario muevan el lienzo 3D
     [introCard, floatingPill, quizOverlay].forEach((el) => {
       ['pointerdown', 'pointermove', 'wheel', 'dblclick'].forEach((ev) => {
         el.addEventListener(ev, (e) => e.stopPropagation());
       });
     });
 
-    // Mostrar la tarjeta de bienvenida para Ale tras 1.6s para dejar lucir la cascada inicial
     setTimeout(() => {
       if (!quizOverlay.classList.contains('open') && !floatingPill.classList.contains('visible')) {
         introCard.classList.add('visible');
@@ -1885,168 +1813,27 @@
     });
     btnCloseQuiz.addEventListener('click', closeQuiz);
 
-    // Cerrar tocando fuera del cuadro del modal
     quizOverlay.addEventListener('click', (e) => {
       if (e.target === quizOverlay) closeQuiz();
     });
 
-    // Auto-guardado instantáneo en dispositivo + sincronización automática a Google Sheets
-    let saveTimer = null;
-    answerInput.addEventListener('input', () => {
-      const idx = quizState.currentIndex;
-      quizState.answers[idx] = answerInput.value;
-      persistLocal();
-      updateProgressUI();
-      saveIndicator.textContent = 'Guardando...';
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => {
-        saveIndicator.textContent = answerInput.value.trim()
-          ? 'Guardado'
-          : 'Se guarda automáticamente';
-      }, 320);
-
-      clearTimeout(cloudSyncTimer);
-      cloudSyncTimer = setTimeout(() => {
-        syncSingleAnswerToSheet(idx);
-      }, 1400);
-    });
-
     btnPrev.addEventListener('click', () => {
-      syncSingleAnswerToSheet(quizState.currentIndex);
-      if (quizState.currentIndex > 0) {
-        quizState.currentIndex--;
+      syncPageToSheet(quizState.currentPage);
+      if (quizState.currentPage > 0) {
+        quizState.currentPage--;
         persistLocal();
-        renderQuestion();
+        renderPage();
       }
     });
 
     btnNext.addEventListener('click', () => {
-      syncSingleAnswerToSheet(quizState.currentIndex);
-      if (quizState.currentIndex < QUESTIONS.length - 1) {
-        quizState.currentIndex++;
+      syncPageToSheet(quizState.currentPage);
+      if (quizState.currentPage < TOTAL_PAGES - 1) {
+        quizState.currentPage++;
         persistLocal();
-        renderQuestion();
+        renderPage();
       } else {
-        setIndexMode(true);
-      }
-    });
-
-    btnNextUnanswered.addEventListener('click', () => {
-      syncSingleAnswerToSheet(quizState.currentIndex);
-      for (let offset = 1; offset <= QUESTIONS.length; offset++) {
-        const idx = (quizState.currentIndex + offset) % QUESTIONS.length;
-        if (!(quizState.answers[idx] || '').trim()) {
-          quizState.currentIndex = idx;
-          persistLocal();
-          renderQuestion();
-          return;
-        }
-      }
-      showFooterStatus('Ya respondiste todas las 100 preguntas.');
-    });
-
-    btnToggleIndex.addEventListener('click', () => {
-      setIndexMode(!quizState.indexMode);
-    });
-
-    filterChips.forEach((chip) => {
-      chip.addEventListener('click', () => {
-        quizState.filter = chip.dataset.filter;
-        filterChips.forEach((c) => c.classList.toggle('active', c === chip));
-        renderIndexList();
-      });
-    });
-
-    let statusTimer = null;
-    function showFooterStatus(msg) {
-      footerStatus.textContent = msg;
-      clearTimeout(statusTimer);
-      statusTimer = setTimeout(() => {
-        footerStatus.textContent = '';
-      }, 4200);
-    }
-
-    function collectAnsweredList() {
-      const list = [];
-      for (let i = 0; i < QUESTIONS.length; i++) {
-        const ans = (quizState.answers[i] || '').trim();
-        if (ans) {
-          list.push({
-            numero: i + 1,
-            seccion: QUESTIONS[i].section,
-            pregunta: QUESTIONS[i].text,
-            respuesta: ans,
-          });
-        }
-      }
-      return list;
-    }
-
-    // Guardar/enviar todas las respuestas a Google Sheets (pestaña "Respuestas Ale")
-    btnSaveCloud.addEventListener('click', async () => {
-      const answeredList = collectAnsweredList();
-      if (answeredList.length === 0) {
-        showFooterStatus('Escribe al menos una respuesta antes de guardar.');
-        return;
-      }
-
-      btnSaveCloud.disabled = true;
-      showFooterStatus('Guardando tus respuestas...');
-
-      const payload = {
-        tipo: 'cuestionario_ale',
-        fecha: new Date().toISOString(),
-        nombre: 'Ale',
-        total_respondidas: answeredList.length,
-        respuestas: answeredList,
-      };
-
-      try {
-        await fetch(SHEETS_WEBHOOK_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-        });
-        answeredList.forEach((item) => {
-          lastSyncedAnswers[item.numero - 1] = item.respuesta;
-        });
-        showFooterStatus(`Listo, se guardaron ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'}.`);
-      } catch (_) {
-        showFooterStatus('Guardado en tu dispositivo. Intenta enviar de nuevo más tarde.');
-      } finally {
-        btnSaveCloud.disabled = false;
-      }
-    });
-
-    // Copiar respuestas al portapapeles
-    btnCopyAnswers.addEventListener('click', async () => {
-      const answeredList = collectAnsweredList();
-      if (answeredList.length === 0) {
-        showFooterStatus('Aún no hay respuestas para copiar.');
-        return;
-      }
-
-      const text = `Respuestas de Ale (${answeredList.length}/100)\n\n` +
-        answeredList.map((r) => `${r.numero}. ${r.pregunta}\n- ${r.respuesta}`).join('\n\n');
-
-      try {
-        await navigator.clipboard.writeText(text);
-        showFooterStatus(`Copiadas ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'} al portapapeles.`);
-      } catch (_) {
-        const tmp = document.createElement('textarea');
-        tmp.value = text;
-        tmp.style.position = 'fixed';
-        tmp.style.opacity = '0';
-        document.body.appendChild(tmp);
-        tmp.select();
-        try {
-          document.execCommand('copy');
-          showFooterStatus(`Copiadas ${answeredList.length} respuesta${answeredList.length === 1 ? '' : 's'}.`);
-        } catch (__) {
-          showFooterStatus('No se pudo copiar automáticamente.');
-        }
-        document.body.removeChild(tmp);
+        closeQuiz();
       }
     });
 
@@ -2055,8 +1842,5 @@
         closeQuiz();
       }
     });
-
-    // Inicializar estado visual
-    updateProgressUI();
   }
 })();

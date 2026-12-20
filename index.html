@@ -3,100 +3,41 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Para ti, Ale — Tulipanes, Lirios y 100 Preguntas</title>
+  <title>Para ti, Ale</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Escenario 3D ASCII (cascada, estrellas, 13 flores y 4 macetas evolutivas) -->
   <canvas id="stage"></canvas>
 
-  <!-- Tarjeta de bienvenida para Ale -->
-  <section class="intro-card" id="introCard" aria-label="Bienvenida para Ale">
-    <div class="intro-eyebrow">Hecho especialmente para ti</div>
+  <!-- Introducción breve para Ale -->
+  <section class="intro-card" id="introCard" aria-label="Para ti, Ale">
     <h1 class="intro-title">Para ti, Ale</h1>
     <p class="intro-text">
-      Esto está hecho para ti, entre tulipanes, lirios y estrellas, para poder conocerte mucho más.
-      Son 100 preguntas —desde las más sencillas hasta algunas un poquito más profundas— y puedes ir
-      respondiendo cuando quieras, a tu ritmo; todo se guarda automáticamente.
+      Esto está hecho para ti, para poder conocerte mucho más. Puedes responder las preguntas cuando quieras, a tu ritmo.
     </p>
     <div class="intro-actions">
       <button type="button" class="btn btn-primary" id="btnStartQuiz">Adelante</button>
-      <button type="button" class="btn btn-ghost" id="btnOnlyFlowers">Ver solo las flores</button>
+      <button type="button" class="btn btn-text" id="btnOnlyFlowers">Ver las flores</button>
     </div>
   </section>
 
-  <!-- Botón flotante discreto cuando el cuestionario está minimizado -->
-  <button type="button" class="floating-pill" id="floatingPill" aria-label="Abrir cuestionario para Ale">
-    <span id="floatingPillText">Para ti, Ale - Adelante</span>
-  </button>
+  <!-- Botón discreto cuando está minimizado -->
+  <button type="button" class="floating-pill" id="floatingPill">Preguntas</button>
 
-  <!-- Modal interactivo del cuestionario de 100 preguntas -->
-  <div class="quiz-overlay" id="quizOverlay" role="dialog" aria-modal="true" aria-label="100 preguntas para conocerte más, Ale">
+  <!-- Formulario estilo Google Forms (lista limpia, 10 preguntas por página) -->
+  <div class="quiz-overlay" id="quizOverlay" role="dialog" aria-modal="true" aria-label="Preguntas para Ale">
     <div class="quiz-modal" id="quizModal">
-      <header class="quiz-header">
-        <div class="quiz-header-top">
-          <div>
-            <div class="quiz-badge" id="quizCategory">Sección 1 - Tus Favoritos</div>
-            <div class="quiz-subtitle" id="quizProgressText">0 de 100 respondidas</div>
-          </div>
-          <div class="quiz-header-actions">
-            <button type="button" class="btn-icon" id="btnToggleIndex" title="Ver todas las preguntas">
-              Índice (100)
-            </button>
-            <button type="button" class="btn-icon btn-close" id="btnCloseQuiz" aria-label="Volver a las flores" title="Volver a las flores">
-              Cerrar
-            </button>
-          </div>
-        </div>
-        <div class="progress-track" aria-hidden="true">
-          <div class="progress-fill" id="quizProgressBar"></div>
-        </div>
-      </header>
+      <div class="quiz-topbar">
+        <span class="page-indicator" id="pageIndicator">1 / 10</span>
+        <button type="button" class="btn-close-link" id="btnCloseQuiz">Cerrar</button>
+      </div>
 
-      <!-- Vista pregunta por pregunta -->
-      <main class="quiz-body" id="questionView">
-        <div class="question-meta">
-          <span class="question-number" id="questionNumber">Pregunta 01 de 100</span>
-          <span class="save-indicator" id="saveIndicator">Se guarda automáticamente</span>
-        </div>
+      <div class="form-list" id="formList"></div>
 
-        <h2 class="question-text" id="questionText">¿Cuál es tu color favorito?</h2>
-
-        <textarea
-          id="answerInput"
-          class="answer-textarea"
-          rows="5"
-          maxlength="1200"
-          placeholder="Escribe aquí tu respuesta... puedes contestar poquito o mucho, cuando tengas ganas."
-        ></textarea>
-
-        <div class="nav-row">
-          <button type="button" class="btn btn-secondary" id="btnPrev">Anterior</button>
-          <button type="button" class="btn btn-ghost" id="btnNextUnanswered" title="Ir a la siguiente pregunta sin responder">
-            Siguiente pendiente
-          </button>
-          <button type="button" class="btn btn-primary" id="btnNext">Siguiente</button>
-        </div>
-      </main>
-
-      <!-- Vista índice de las 100 preguntas -->
-      <section class="quiz-index hidden" id="indexView" aria-label="Índice de 100 preguntas">
-        <div class="index-filters">
-          <button type="button" class="filter-chip active" data-filter="all">Todas (100)</button>
-          <button type="button" class="filter-chip" data-filter="pending">Pendientes</button>
-          <button type="button" class="filter-chip" data-filter="answered">Respondidas</button>
-        </div>
-        <div class="index-list" id="indexList"></div>
-      </section>
-
-      <!-- Barra inferior para guardar/copiar progreso en cualquier momento -->
-      <footer class="quiz-footer">
-        <div class="footer-actions">
-          <button type="button" class="btn btn-accent" id="btnSaveCloud">Guardar respuestas</button>
-          <button type="button" class="btn btn-secondary" id="btnCopyAnswers">Copiar respuestas</button>
-        </div>
-        <div class="footer-status" id="footerStatus"></div>
-      </footer>
+      <div class="quiz-nav">
+        <button type="button" class="btn btn-secondary" id="btnPrev">Anterior</button>
+        <button type="button" class="btn btn-primary" id="btnNext">Siguiente</button>
+      </div>
     </div>
   </div>
 
