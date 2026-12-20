@@ -40,58 +40,6 @@ html, body {
 }
 
 /* =========================================================
-   INTRODUCCIÓN MINIMALISTA
-   ========================================================= */
-.intro-card {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%) translateY(20px);
-  width: min(90vw, 400px);
-  padding: 22px 24px;
-  border-radius: 14px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  text-align: center;
-  z-index: 20;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.4s ease, transform 0.4s ease;
-  user-select: text;
-  touch-action: auto;
-}
-
-.intro-card.visible {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-  pointer-events: auto;
-}
-
-.intro-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text-main);
-  margin-bottom: 8px;
-}
-
-.intro-text {
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--text-muted);
-  margin-bottom: 18px;
-}
-
-.intro-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-/* =========================================================
    BOTÓN DISCRETO FLOTANTE
    ========================================================= */
 .floating-pill {
@@ -264,6 +212,23 @@ html, body {
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 15px 16px 14px;
+}
+
+.form-intro-block {
+  border-top: 4px solid var(--accent);
+}
+
+.form-intro-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-bottom: 6px;
+}
+
+.form-intro-desc {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
 }
 
 .form-label {

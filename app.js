@@ -1633,9 +1633,6 @@
   const PAGE_SIZE = 10;
   const TOTAL_PAGES = Math.ceil(QUESTIONS.length / PAGE_SIZE);
 
-  const introCard = document.getElementById('introCard');
-  const btnStartQuiz = document.getElementById('btnStartQuiz');
-  const btnOnlyFlowers = document.getElementById('btnOnlyFlowers');
   const floatingPill = document.getElementById('floatingPill');
 
   const quizOverlay = document.getElementById('quizOverlay');
@@ -1645,7 +1642,7 @@
   const btnPrev = document.getElementById('btnPrev');
   const btnNext = document.getElementById('btnNext');
 
-  if (introCard && quizOverlay && formList) {
+  if (floatingPill && quizOverlay && formList) {
     let quizState = {
       currentPage: 0,
       answers: {},
@@ -1736,6 +1733,24 @@
 
       formList.innerHTML = '';
 
+      // Breve introducción al estilo encabezado de Google Forms en la página 1
+      if (page === 0) {
+        const introBlock = document.createElement('div');
+        introBlock.className = 'form-item form-intro-block';
+
+        const h = document.createElement('div');
+        h.className = 'form-intro-title';
+        h.textContent = 'Para ti, Ale';
+
+        const p = document.createElement('p');
+        p.className = 'form-intro-desc';
+        p.textContent = 'Esto está hecho para ti, para poder conocerte mucho más. Puedes ir respondiendo cuando quieras, a tu ritmo.';
+
+        introBlock.appendChild(h);
+        introBlock.appendChild(p);
+        formList.appendChild(introBlock);
+      }
+
       for (let i = start; i < end; i++) {
         const itemDiv = document.createElement('div');
         itemDiv.className = 'form-item';
@@ -1780,7 +1795,6 @@
     }
 
     function openQuiz() {
-      introCard.classList.remove('visible');
       floatingPill.classList.remove('visible');
       quizOverlay.classList.add('open');
       renderPage();
@@ -1793,24 +1807,13 @@
     }
 
     // Evita que los toques o scroll en el formulario muevan el lienzo 3D
-    [introCard, floatingPill, quizOverlay].forEach((el) => {
+    [floatingPill, quizOverlay].forEach((el) => {
       ['pointerdown', 'pointermove', 'wheel', 'dblclick'].forEach((ev) => {
         el.addEventListener(ev, (e) => e.stopPropagation());
       });
     });
 
-    setTimeout(() => {
-      if (!quizOverlay.classList.contains('open') && !floatingPill.classList.contains('visible')) {
-        introCard.classList.add('visible');
-      }
-    }, 1600);
-
-    btnStartQuiz.addEventListener('click', openQuiz);
     floatingPill.addEventListener('click', openQuiz);
-    btnOnlyFlowers.addEventListener('click', () => {
-      introCard.classList.remove('visible');
-      floatingPill.classList.add('visible');
-    });
     btnCloseQuiz.addEventListener('click', closeQuiz);
 
     quizOverlay.addEventListener('click', (e) => {

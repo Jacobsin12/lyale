@@ -9,20 +9,8 @@
 <body>
   <canvas id="stage"></canvas>
 
-  <!-- Introducción breve para Ale -->
-  <section class="intro-card" id="introCard" aria-label="Para ti, Ale">
-    <h1 class="intro-title">Para ti, Ale</h1>
-    <p class="intro-text">
-      Esto está hecho para ti, para poder conocerte mucho más. Puedes responder las preguntas cuando quieras, a tu ritmo.
-    </p>
-    <div class="intro-actions">
-      <button type="button" class="btn btn-primary" id="btnStartQuiz">Adelante</button>
-      <button type="button" class="btn btn-text" id="btnOnlyFlowers">Ver las flores</button>
-    </div>
-  </section>
-
-  <!-- Botón discreto cuando está minimizado -->
-  <button type="button" class="floating-pill" id="floatingPill">Preguntas</button>
+  <!-- Único botón discreto sobre las flores -->
+  <button type="button" class="floating-pill visible" id="floatingPill">Preguntas</button>
 
   <!-- Formulario estilo Google Forms (lista limpia, 10 preguntas por página) -->
   <div class="quiz-overlay" id="quizOverlay" role="dialog" aria-modal="true" aria-label="Preguntas para Ale">
