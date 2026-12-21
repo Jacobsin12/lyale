@@ -122,6 +122,26 @@ html, body {
   color: var(--text-main);
 }
 
+.btn-save {
+  background: rgba(29, 127, 85, 0.12);
+  border-color: rgba(29, 127, 85, 0.30);
+  color: #1d7f55;
+}
+
+.btn-save:hover:not(:disabled) {
+  background: rgba(29, 127, 85, 0.20);
+}
+
+.btn-save.dirty {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.btn-save.dirty:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
 /* =========================================================
    FORMULARIO ESTILO GOOGLE FORMS (LISTA VERTICAL LIMPIA)
    ========================================================= */
@@ -305,5 +325,16 @@ html, body {
 
   .form-label {
     font-size: 14px;
+  }
+
+  .quiz-nav {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .quiz-nav .btn {
+    flex: 1;
+    padding: 9px 10px;
+    font-size: 13px;
   }
 }

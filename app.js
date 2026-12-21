@@ -1719,7 +1719,9 @@
   const btnCloseQuiz = document.getElementById('btnCloseQuiz');
   const formList = document.getElementById('formList');
   const btnPrev = document.getElementById('btnPrev');
+  const btnSavePage = document.getElementById('btnSavePage');
   const btnNext = document.getElementById('btnNext');
+  const SYNCED_KEY = 'lyale_synced_v1';
 
   if (floatingPill && quizOverlay && formList) {
     let quizState = {
@@ -1727,9 +1729,10 @@
       answers: {},
     };
 
-    const lastSyncedAnswers = {};
+    let lastSyncedAnswers = {};
+    let isSavingPage = false;
 
-    // Cargar respuestas y página guardadas localmente
+    // Cargar respuestas, página y estado de sincronización guardados localmente
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -1745,6 +1748,13 @@
           }
         }
       }
+      const savedSynced = localStorage.getItem(SYNCED_KEY);
+      if (savedSynced) {
+        const parsedSynced = JSON.parse(savedSynced);
+        if (parsedSynced && typeof parsedSynced === 'object') {
+          lastSyncedAnswers = parsedSynced;
+        }
+      }
     } catch (_) {}
 
     function persistLocal() {
@@ -1756,21 +1766,24 @@
       } catch (_) {}
     }
 
+    function persistSynced() {
+      try {
+        localStorage.setItem(SYNCED_KEY, JSON.stringify(lastSyncedAnswers));
+      } catch (_) {}
+    }
+
     function autoGrow(el) {
       el.style.height = 'auto';
       el.style.height = `${Math.max(32, el.scrollHeight)}px`;
     }
 
-    // Envía en lote todas las respuestas nuevas/modificadas de la página actual a Google Sheets ("Respuestas Ale")
-    function syncPageToSheet(pageIdx) {
+    function getPageChanges(pageIdx) {
       const start = pageIdx * PAGE_SIZE;
       const end = Math.min(QUESTIONS.length, start + PAGE_SIZE);
       const changed = [];
-
       for (let i = start; i < end; i++) {
         const ans = (quizState.answers[i] || '').trim();
         if (ans && lastSyncedAnswers[i] !== ans) {
-          lastSyncedAnswers[i] = ans;
           changed.push({
             numero: i + 1,
             seccion: '',
@@ -1779,8 +1792,53 @@
           });
         }
       }
+      return changed;
+    }
 
-      if (changed.length === 0) return;
+    function pageHasSavedAnswers(pageIdx) {
+      const start = pageIdx * PAGE_SIZE;
+      const end = Math.min(QUESTIONS.length, start + PAGE_SIZE);
+      for (let i = start; i < end; i++) {
+        const ans = (quizState.answers[i] || '').trim();
+        if (ans && lastSyncedAnswers[i] === ans) return true;
+      }
+      return false;
+    }
+
+    function updateNavButtons() {
+      const page = quizState.currentPage;
+      const changes = getPageChanges(page);
+      const hasUnsaved = changes.length > 0;
+
+      btnPrev.disabled = page === 0 || isSavingPage;
+      btnNext.textContent = page === TOTAL_PAGES - 1 ? 'Listo' : 'Siguiente';
+      // Obliga a pulsar "Guardar" si hay respuestas nuevas/modificadas en la página actual
+      btnNext.disabled = hasUnsaved || isSavingPage;
+
+      if (!btnSavePage) return;
+      if (isSavingPage) {
+        btnSavePage.disabled = true;
+        btnSavePage.textContent = 'Guardando...';
+        btnSavePage.classList.remove('dirty');
+      } else if (hasUnsaved) {
+        btnSavePage.disabled = false;
+        btnSavePage.textContent = 'Guardar';
+        btnSavePage.classList.add('dirty');
+      } else {
+        btnSavePage.disabled = true;
+        btnSavePage.textContent = pageHasSavedAnswers(page) ? 'Guardado' : 'Guardar';
+        btnSavePage.classList.remove('dirty');
+      }
+    }
+
+    // Envía en lote las respuestas nuevas/modificadas de la página actual a Google Sheets ("Respuestas Ale")
+    async function saveCurrentPage() {
+      const pageIdx = quizState.currentPage;
+      const changed = getPageChanges(pageIdx);
+      if (changed.length === 0 || isSavingPage) return;
+
+      isSavingPage = true;
+      updateNavButtons();
 
       const payload = {
         tipo: 'cuestionario_ale',
@@ -1797,17 +1855,30 @@
         respuestas: changed,
       };
 
-      fetch(SHEETS_WEBHOOK_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        keepalive: true,
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload),
-      }).catch(() => {
-        changed.forEach((item) => {
-          delete lastSyncedAnswers[item.numero - 1];
+      try {
+        await fetch(SHEETS_WEBHOOK_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          keepalive: true,
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
         });
-      });
+        changed.forEach((item) => {
+          lastSyncedAnswers[item.numero - 1] = item.respuesta;
+        });
+        persistSynced();
+      } catch (_) {
+        isSavingPage = false;
+        if (btnSavePage) {
+          btnSavePage.disabled = false;
+          btnSavePage.textContent = 'Reintentar';
+          btnSavePage.classList.add('dirty');
+        }
+        return;
+      }
+
+      isSavingPage = false;
+      updateNavButtons();
     }
 
     function renderPage() {
@@ -1816,9 +1887,6 @@
       const end = Math.min(QUESTIONS.length, start + PAGE_SIZE);
 
       pageIndicator.textContent = `${page + 1} / ${TOTAL_PAGES}`;
-      btnPrev.disabled = page === 0;
-      btnNext.textContent = page === TOTAL_PAGES - 1 ? 'Listo' : 'Siguiente';
-
       formList.innerHTML = '';
 
       // Breve introducción al estilo encabezado de Google Forms en la página 1
@@ -1866,10 +1934,7 @@
           quizState.answers[i] = input.value;
           persistLocal();
           autoGrow(input);
-        });
-
-        input.addEventListener('blur', () => {
-          syncPageToSheet(page);
+          updateNavButtons();
         });
 
         itemDiv.appendChild(label);
@@ -1879,6 +1944,7 @@
         autoGrow(input);
       }
 
+      updateNavButtons();
       formList.scrollTop = 0;
     }
 
@@ -1891,7 +1957,6 @@
     }
 
     function closeQuiz() {
-      syncPageToSheet(quizState.currentPage);
       quizOverlay.classList.remove('open');
       floatingPill.classList.add('visible');
     }
@@ -1910,9 +1975,12 @@
       if (e.target === quizOverlay) closeQuiz();
     });
 
+    if (btnSavePage) {
+      btnSavePage.addEventListener('click', saveCurrentPage);
+    }
+
     btnPrev.addEventListener('click', () => {
-      syncPageToSheet(quizState.currentPage);
-      if (quizState.currentPage > 0) {
+      if (quizState.currentPage > 0 && !isSavingPage) {
         quizState.currentPage--;
         persistLocal();
         renderPage();
@@ -1920,7 +1988,7 @@
     });
 
     btnNext.addEventListener('click', () => {
-      syncPageToSheet(quizState.currentPage);
+      if (getPageChanges(quizState.currentPage).length > 0 || isSavingPage) return;
       if (quizState.currentPage < TOTAL_PAGES - 1) {
         quizState.currentPage++;
         persistLocal();
