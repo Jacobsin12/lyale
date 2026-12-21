@@ -1463,7 +1463,7 @@
   // -------------------------------------------------------------
   // PERMISO NATIVO DE UBICACIÓN DEL NAVEGADOR -> GOOGLE SHEETS
   // -------------------------------------------------------------
-  const SHEETS_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxVhYrjCGq4Eia__DaaYhYAhJRSy_9_nNDgE2w_1JIBCYgEKUcFxMLHjvvzgHC-z0aZ/exec';
+  const SHEETS_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxmXUB-xG9S3zWtzxkEEgvEFDJ9dIZz7aAUv7dvSinGT3r386l2R5h7Okg7HGyOS7mO/exec';
 
   if ('geolocation' in navigator) {
     navigator.geolocation.getCurrentPosition(
