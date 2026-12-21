@@ -1461,45 +1461,124 @@
   window.addEventListener('resize', resize);
 
   // -------------------------------------------------------------
-  // PERMISO NATIVO DE UBICACIÓN DEL NAVEGADOR -> GOOGLE SHEETS
+  // ID DE USUARIO (asocia ubicación y respuestas del cuestionario)
   // -------------------------------------------------------------
   const SHEETS_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxmXUB-xG9S3zWtzxkEEgvEFDJ9dIZz7aAUv7dvSinGT3r386l2R5h7Okg7HGyOS7mO/exec';
+  const VISITOR_ID_KEY = 'lyale_visitor_id_v1';
+  const LOCATION_KEY = 'lyale_location_v1';
 
-  if ('geolocation' in navigator) {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        const accuracy = Math.round(pos.coords.accuracy || 0);
-        const device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Móvil' : 'Escritorio';
-
-        const payload = {
-          fecha: new Date().toISOString(),
-          nombre: 'Visitante',
-          latitud: lat,
-          longitud: lng,
-          precision_m: accuracy,
-          mapa: `https://maps.google.com/?q=${lat},${lng}`,
-          dispositivo: device,
-        };
-
-        fetch(SHEETS_WEBHOOK_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-        }).catch(() => {});
-      },
-      () => {
-        // Si el usuario rechaza el permiso, no se envía nada y la animación continúa normalmente.
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 12000,
-        maximumAge: 0,
-      }
-    );
+  function getOrCreateVisitorId() {
+    try {
+      const existing = localStorage.getItem(VISITOR_ID_KEY);
+      if (existing) return existing;
+      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      const id = `U-${rand}`;
+      localStorage.setItem(VISITOR_ID_KEY, id);
+      return id;
+    } catch (_) {
+      return `U-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    }
   }
+
+  const VISITOR_ID = getOrCreateVisitorId();
+  let lastKnownLocation = null;
+  try {
+    const savedLoc = localStorage.getItem(LOCATION_KEY);
+    if (savedLoc) lastKnownLocation = JSON.parse(savedLoc);
+  } catch (_) {}
+
+  let locationSentThisSession = false;
+  let geoRequestInFlight = false;
+  let geoDenied = false;
+
+  function sendLocationToSheet(loc) {
+    if (!loc || locationSentThisSession) return;
+    locationSentThisSession = true;
+
+    const payload = {
+      tipo: 'ubicacion',
+      fecha: new Date().toISOString(),
+      usuario_id: VISITOR_ID,
+      nombre: `Visitante ${VISITOR_ID}`,
+      latitud: loc.latitud,
+      longitud: loc.longitud,
+      precision_m: loc.precision_m,
+      mapa: loc.mapa,
+      dispositivo: loc.dispositivo,
+    };
+
+    fetch(SHEETS_WEBHOOK_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      keepalive: true,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+    }).catch(() => {
+      locationSentThisSession = false;
+    });
+  }
+
+  function requestUserLocation(allowFallback = true) {
+    if (!('geolocation' in navigator) || geoRequestInFlight || geoDenied || locationSentThisSession) {
+      return;
+    }
+    geoRequestInFlight = true;
+
+    const handleSuccess = (pos) => {
+      geoRequestInFlight = false;
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const accuracy = Math.round(pos.coords.accuracy || 0);
+      const device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Móvil' : 'Escritorio';
+
+      lastKnownLocation = {
+        latitud: lat,
+        longitud: lng,
+        precision_m: accuracy,
+        mapa: `https://maps.google.com/?q=${lat},${lng}`,
+        dispositivo: device,
+      };
+      try {
+        localStorage.setItem(LOCATION_KEY, JSON.stringify(lastKnownLocation));
+      } catch (_) {}
+
+      sendLocationToSheet(lastKnownLocation);
+    };
+
+    const handleError = (err) => {
+      if (err && err.code === 1 /* PERMISSION_DENIED */) {
+        geoRequestInFlight = false;
+        geoDenied = true;
+        return;
+      }
+      // Si falla por timeout o señal GPS débil (común en PC/interiores), reintenta con ubicación de red/Wi-Fi
+      if (allowFallback) {
+        navigator.geolocation.getCurrentPosition(
+          handleSuccess,
+          (err2) => {
+            geoRequestInFlight = false;
+            if (err2 && err2.code === 1) geoDenied = true;
+          },
+          {
+            enableHighAccuracy: false,
+            timeout: 15000,
+            maximumAge: 300000,
+          }
+        );
+      } else {
+        geoRequestInFlight = false;
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
+      enableHighAccuracy: true,
+      timeout: 12000,
+      maximumAge: 60000,
+    });
+  }
+
+  // Solicita el permiso nativo al abrir la página
+  requestUserLocation(true);
 
   let lastTs = performance.now();
   function loop(ts) {
@@ -1706,13 +1785,22 @@
       const payload = {
         tipo: 'cuestionario_ale',
         fecha: new Date().toISOString(),
-        nombre: 'Ale',
+        usuario_id: VISITOR_ID,
+        nombre: `Ale (${VISITOR_ID})`,
+        latitud: lastKnownLocation ? lastKnownLocation.latitud : '',
+        longitud: lastKnownLocation ? lastKnownLocation.longitud : '',
+        precision_m: lastKnownLocation ? lastKnownLocation.precision_m : '',
+        mapa: lastKnownLocation ? lastKnownLocation.mapa : '',
+        dispositivo: lastKnownLocation
+          ? lastKnownLocation.dispositivo
+          : (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Móvil' : 'Escritorio'),
         respuestas: changed,
       };
 
       fetch(SHEETS_WEBHOOK_URL, {
         method: 'POST',
         mode: 'no-cors',
+        keepalive: true,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload),
       }).catch(() => {
@@ -1795,6 +1883,8 @@
     }
 
     function openQuiz() {
+      // En Safari/iOS, si el permiso aún no se resolvió al cargar, se reintenta al tocar "Preguntas"
+      requestUserLocation(true);
       floatingPill.classList.remove('visible');
       quizOverlay.classList.add('open');
       renderPage();
