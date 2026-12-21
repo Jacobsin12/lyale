@@ -16,11 +16,19 @@
   <div class="quiz-overlay" id="quizOverlay" role="dialog" aria-modal="true" aria-label="Preguntas para Ale">
     <div class="quiz-modal" id="quizModal">
       <div class="quiz-topbar">
-        <span class="page-indicator" id="pageIndicator">1 / 10</span>
+        <div class="topbar-meta">
+          <span class="page-indicator" id="pageIndicator">1 / 10</span>
+          <span class="remaining-indicator" id="remainingIndicator">Faltan 100</span>
+        </div>
         <button type="button" class="btn-close-link" id="btnCloseQuiz">Cerrar</button>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" id="progressFill"></div>
       </div>
 
       <div class="form-list" id="formList"></div>
+
+      <div class="quiz-alert" id="quizAlert" role="status"></div>
 
       <div class="quiz-nav">
         <button type="button" class="btn btn-secondary" id="btnPrev">Anterior</button>

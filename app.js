@@ -1716,6 +1716,9 @@
 
   const quizOverlay = document.getElementById('quizOverlay');
   const pageIndicator = document.getElementById('pageIndicator');
+  const remainingIndicator = document.getElementById('remainingIndicator');
+  const progressFill = document.getElementById('progressFill');
+  const quizAlert = document.getElementById('quizAlert');
   const btnCloseQuiz = document.getElementById('btnCloseQuiz');
   const formList = document.getElementById('formList');
   const btnPrev = document.getElementById('btnPrev');
@@ -1731,6 +1734,8 @@
 
     let lastSyncedAnswers = {};
     let isSavingPage = false;
+    let alertTimer = null;
+    let finishWarnedOnce = false;
 
     // Cargar respuestas, página y estado de sincronización guardados localmente
     try {
@@ -1777,11 +1782,20 @@
       el.style.height = `${Math.max(32, el.scrollHeight)}px`;
     }
 
-    function getPageChanges(pageIdx) {
-      const start = pageIdx * PAGE_SIZE;
-      const end = Math.min(QUESTIONS.length, start + PAGE_SIZE);
+    function showAlert(msg) {
+      if (!quizAlert) return;
+      quizAlert.textContent = msg;
+      clearTimeout(alertTimer);
+      if (msg) {
+        alertTimer = setTimeout(() => {
+          quizAlert.textContent = '';
+        }, 4500);
+      }
+    }
+
+    function getAllUnsavedChanges() {
       const changed = [];
-      for (let i = start; i < end; i++) {
+      for (let i = 0; i < QUESTIONS.length; i++) {
         const ans = (quizState.answers[i] || '').trim();
         if (ans && lastSyncedAnswers[i] !== ans) {
           changed.push({
@@ -1795,25 +1809,59 @@
       return changed;
     }
 
-    function pageHasSavedAnswers(pageIdx) {
+    function countAnsweredTotal() {
+      let count = 0;
+      for (let i = 0; i < QUESTIONS.length; i++) {
+        if ((quizState.answers[i] || '').trim().length > 0) count++;
+      }
+      return count;
+    }
+
+    function countUnansweredOnPage(pageIdx) {
       const start = pageIdx * PAGE_SIZE;
       const end = Math.min(QUESTIONS.length, start + PAGE_SIZE);
+      let missing = 0;
       for (let i = start; i < end; i++) {
+        if (!(quizState.answers[i] || '').trim()) missing++;
+      }
+      return missing;
+    }
+
+    function hasAnySavedAnswer() {
+      for (let i = 0; i < QUESTIONS.length; i++) {
         const ans = (quizState.answers[i] || '').trim();
         if (ans && lastSyncedAnswers[i] === ans) return true;
       }
       return false;
     }
 
+    function updateProgressBar() {
+      const answered = countAnsweredTotal();
+      const total = QUESTIONS.length;
+      const remaining = total - answered;
+      const pct = Math.round((answered / total) * 100);
+
+      if (progressFill) {
+        progressFill.style.width = `${pct}%`;
+      }
+      if (remainingIndicator) {
+        remainingIndicator.textContent = remaining === 0
+          ? 'Completa'
+          : `Faltan ${remaining}`;
+      }
+    }
+
     function updateNavButtons() {
       const page = quizState.currentPage;
-      const changes = getPageChanges(page);
-      const hasUnsaved = changes.length > 0;
+      const unsaved = getAllUnsavedChanges();
+      const hasUnsaved = unsaved.length > 0;
 
-      btnPrev.disabled = page === 0 || isSavingPage;
+      // Navegación libre entre secciones aunque no haya guardado
+      btnPrev.disabled = page === 0;
+      btnNext.disabled = false;
       btnNext.textContent = page === TOTAL_PAGES - 1 ? 'Listo' : 'Siguiente';
-      // Obliga a pulsar "Guardar" si hay respuestas nuevas/modificadas en la página actual
-      btnNext.disabled = hasUnsaved || isSavingPage;
+
+      updateProgressBar();
 
       if (!btnSavePage) return;
       if (isSavingPage) {
@@ -1822,19 +1870,18 @@
         btnSavePage.classList.remove('dirty');
       } else if (hasUnsaved) {
         btnSavePage.disabled = false;
-        btnSavePage.textContent = 'Guardar';
+        btnSavePage.textContent = `Guardar (${unsaved.length})`;
         btnSavePage.classList.add('dirty');
       } else {
         btnSavePage.disabled = true;
-        btnSavePage.textContent = pageHasSavedAnswers(page) ? 'Guardado' : 'Guardar';
+        btnSavePage.textContent = hasAnySavedAnswer() ? 'Guardado' : 'Guardar';
         btnSavePage.classList.remove('dirty');
       }
     }
 
-    // Envía en lote las respuestas nuevas/modificadas de la página actual a Google Sheets ("Respuestas Ale")
-    async function saveCurrentPage() {
-      const pageIdx = quizState.currentPage;
-      const changed = getPageChanges(pageIdx);
+    // Envía todas las respuestas nuevas/modificadas a Google Sheets ("Respuestas Ale")
+    async function saveAllUnsaved() {
+      const changed = getAllUnsavedChanges();
       if (changed.length === 0 || isSavingPage) return;
 
       isSavingPage = true;
@@ -1867,6 +1914,8 @@
           lastSyncedAnswers[item.numero - 1] = item.respuesta;
         });
         persistSynced();
+        finishWarnedOnce = false;
+        showAlert('');
       } catch (_) {
         isSavingPage = false;
         if (btnSavePage) {
@@ -1874,11 +1923,29 @@
           btnSavePage.textContent = 'Reintentar';
           btnSavePage.classList.add('dirty');
         }
+        showAlert('No se pudo guardar en este momento. Intenta de nuevo.');
         return;
       }
 
       isSavingPage = false;
       updateNavButtons();
+    }
+
+    function warnWhenLeavingPage(leftPage) {
+      const missingHere = countUnansweredOnPage(leftPage);
+      const unsavedCount = getAllUnsavedChanges().length;
+      const parts = [];
+      if (missingHere > 0) {
+        parts.push(`En pág. ${leftPage + 1} te falta${missingHere === 1 ? '' : 'n'} ${missingHere} por responder`);
+      }
+      if (unsavedCount > 0) {
+        parts.push(`tienes ${unsavedCount} sin guardar`);
+      }
+      if (parts.length > 0) {
+        showAlert(parts.join(' · ') + '.');
+      } else {
+        showAlert('');
+      }
     }
 
     function renderPage() {
@@ -1950,6 +2017,7 @@
 
         input.addEventListener('input', () => {
           quizState.answers[i] = input.value;
+          finishWarnedOnce = false;
           persistLocal();
           autoGrow(input);
           updateNavButtons();
@@ -1969,12 +2037,15 @@
     function openQuiz() {
       // En Safari/iOS, si el permiso aún no se resolvió al cargar, se reintenta al tocar "Preguntas"
       requestUserLocation(true);
+      finishWarnedOnce = false;
+      showAlert('');
       floatingPill.classList.remove('visible');
       quizOverlay.classList.add('open');
       renderPage();
     }
 
     function closeQuiz() {
+      showAlert('');
       quizOverlay.classList.remove('open');
       floatingPill.classList.add('visible');
     }
@@ -1994,24 +2065,39 @@
     });
 
     if (btnSavePage) {
-      btnSavePage.addEventListener('click', saveCurrentPage);
+      btnSavePage.addEventListener('click', saveAllUnsaved);
     }
 
     btnPrev.addEventListener('click', () => {
-      if (quizState.currentPage > 0 && !isSavingPage) {
+      if (quizState.currentPage > 0) {
+        const leftPage = quizState.currentPage;
         quizState.currentPage--;
+        finishWarnedOnce = false;
         persistLocal();
         renderPage();
+        warnWhenLeavingPage(leftPage);
       }
     });
 
     btnNext.addEventListener('click', () => {
-      if (getPageChanges(quizState.currentPage).length > 0 || isSavingPage) return;
       if (quizState.currentPage < TOTAL_PAGES - 1) {
+        const leftPage = quizState.currentPage;
         quizState.currentPage++;
+        finishWarnedOnce = false;
         persistLocal();
         renderPage();
+        warnWhenLeavingPage(leftPage);
       } else {
+        const totalMissing = QUESTIONS.length - countAnsweredTotal();
+        const unsavedCount = getAllUnsavedChanges().length;
+        if (!finishWarnedOnce && (totalMissing > 0 || unsavedCount > 0)) {
+          finishWarnedOnce = true;
+          const parts = [];
+          if (totalMissing > 0) parts.push(`Te faltan ${totalMissing} de ${QUESTIONS.length} por responder`);
+          if (unsavedCount > 0) parts.push(`tienes ${unsavedCount} sin guardar`);
+          showAlert(parts.join(' · ') + '. Pulsa "Listo" otra vez para cerrar.');
+          return;
+        }
         closeQuiz();
       }
     });
