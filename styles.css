@@ -236,19 +236,25 @@ html, body {
 
 .form-intro-block {
   border-top: 4px solid var(--accent);
+  text-align: center;
 }
 
 .form-intro-title {
   font-size: 18px;
   font-weight: 600;
   color: var(--text-main);
-  margin-bottom: 6px;
+  margin-bottom: 12px;
 }
 
-.form-intro-desc {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--text-muted);
+.form-intro-img {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  max-height: 280px;
+  margin: 0 auto;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border-subtle);
 }
 
 .form-label {

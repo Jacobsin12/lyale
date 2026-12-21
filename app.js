@@ -1889,21 +1889,22 @@
       pageIndicator.textContent = `${page + 1} / ${TOTAL_PAGES}`;
       formList.innerHTML = '';
 
-      // Breve introducción al estilo encabezado de Google Forms en la página 1
+      // Encabezado en la página 1 con la foto de monkiii
       if (page === 0) {
         const introBlock = document.createElement('div');
         introBlock.className = 'form-item form-intro-block';
 
         const h = document.createElement('div');
         h.className = 'form-intro-title';
-        h.textContent = 'Para ti, Ale';
+        h.textContent = 'tqm ale, hazme papá';
 
-        const p = document.createElement('p');
-        p.className = 'form-intro-desc';
-        p.textContent = 'Esto está hecho para ti, para poder conocerte mucho más. Puedes ir respondiendo cuando quieras, a tu ritmo.';
+        const img = document.createElement('img');
+        img.className = 'form-intro-img';
+        img.src = 'images/monkiii.jpg';
+        img.alt = 'monkiii';
 
         introBlock.appendChild(h);
-        introBlock.appendChild(p);
+        introBlock.appendChild(img);
         formList.appendChild(introBlock);
       }
 
