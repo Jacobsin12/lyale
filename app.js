@@ -1889,22 +1889,39 @@
       pageIndicator.textContent = `${page + 1} / ${TOTAL_PAGES}`;
       formList.innerHTML = '';
 
-      // Encabezado en la página 1 con la foto de monkiii
-      if (page === 0) {
+      const PAGE_IMAGES = [
+        'images/monkiii.jpg',
+        'images/754b054f83e6d901cceacd20786df5ee.jpg',
+        'images/aa6b73bca6769ff93dec94d8c1441eb6.jpg',
+        'images/fe40ce6ed5d3f483523a903a46f61fbd.jpg',
+        'images/af4900d0431d0d9f519b48bd67afa8c9.jpg',
+        'images/57deb2db0b7ac814b06438cefac075ac.jpg',
+        'images/0ef9278f32c6d46ab71afa114bd30d6d.jpg',
+        'images/7509a4fb4cfe2da28ae03198e538532f.jpg',
+        'images/5056dd7083a49c311f834d5c9091072d.jpg',
+      ];
+
+      // Encabezado con foto por sección (título solo en la página 1)
+      const pageImg = PAGE_IMAGES[page];
+      if (page === 0 || pageImg) {
         const introBlock = document.createElement('div');
         introBlock.className = 'form-item form-intro-block';
 
-        const h = document.createElement('div');
-        h.className = 'form-intro-title';
-        h.textContent = 'tqm ale, hazme papá';
+        if (page === 0) {
+          const h = document.createElement('div');
+          h.className = 'form-intro-title';
+          h.textContent = 'tqm ale, hazme papá';
+          introBlock.appendChild(h);
+        }
 
-        const img = document.createElement('img');
-        img.className = 'form-intro-img';
-        img.src = 'images/monkiii.jpg';
-        img.alt = 'monkiii';
+        if (pageImg) {
+          const img = document.createElement('img');
+          img.className = 'form-intro-img';
+          img.src = pageImg;
+          img.alt = `Sección ${page + 1}`;
+          introBlock.appendChild(img);
+        }
 
-        introBlock.appendChild(h);
-        introBlock.appendChild(img);
         formList.appendChild(introBlock);
       }
 
